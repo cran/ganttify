@@ -1,9 +1,9 @@
-7d1a878a945604a592683a4dda48bdc1 *DESCRIPTION
+447618db4f7dc9fe84e41a31b8b96102 *DESCRIPTION
 ccc7e28a7909ebc98808ab22acb1cda7 *NAMESPACE
-7e66983b611ea0db75a0db7d67fc83c1 *NEWS.md
-eff016ff489fc8ec88ec87ff5dcbe04c *R/Ganttify.R
+974cad9e4e7ced5a013feb7f38a5737a *NEWS.md
+79b0a205f20b6341d3a6622bf21cbf01 *R/Ganttify.R
 b94f9af43271fbe1567a3a811cb9ad66 *R/data.R
-0080f16ddebaa7bab6773254e4f9ade8 *README.md
+bd7efb164a729f8b9023dab2e5964f87 *README.md
 22bac00f8a4420a53431a427b8158812 *data/test_project.rda
-c8985561bbc90b34310dbf5e80d21dee *man/Ganttify.Rd
+4823b9702f2bc35987890b032b6eddcf *man/Ganttify.Rd
 26bff24326bfd81fd561b7b91ffbcb72 *man/test_project.Rd
