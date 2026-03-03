@@ -24,10 +24,10 @@ NULL
 #'     \item WBS_ID (character): Associated WBS item identifier
 #'     \item Activity_ID (character): Unique activity identifier
 #'     \item Activity_Name (character): Activity name
-#'     \item Start_Date (character): Planned start date in MM/DD/YYYY format
-#'     \item End_Date (character): Planned end date in MM/DD/YYYY format
-#'     \item Start_Date_Actual (character, optional): Actual start date in MM/DD/YYYY format
-#'     \item End_Date_Actual (character, optional): Actual end date in MM/DD/YYYY format.
+#'     \item Start_Date (character or Date): Planned start date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+#'     \item End_Date (character or Date): Planned end date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+#'     \item Start_Date_Actual (character or Date, optional): Actual start date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+#'     \item End_Date_Actual (character or Date, optional): Actual end date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class.
 #'       If Start_Date_Actual is provided but End_Date_Actual is missing, the actual bar
 #'       will show from Start_Date_Actual to today (if today > Start_Date_Actual).
 #'     \item Additional columns (optional): Any extra columns (e.g., Status, Agency, Priority) are preserved
@@ -45,7 +45,7 @@ NULL
 #'   \itemize{
 #'     \item date (required): Either a single date (for vertical line) or a vector of 2 dates
 #'       (for shaded area). Use a list column to mix both types. Dates can be character
-#'       in MM/DD/YYYY format or Date objects.
+#'       in MM/DD/YYYY format (e.g. "09/15/2024") or Date objects.
 #'     \item label (required): Text label to display on the milestone
 #'     \item color (optional): Color for line or area (e.g., "red", "#FF0000"). Defaults to color palette.
 #'     \item dash (optional): Line style for single-date milestones - "solid", "dash", "dot", or "dashdot". Default "dash".
@@ -74,7 +74,7 @@ NULL
 #'     color = c("blue", "green", "red"),
 #'     label_level = c(1, 2, 1)  # Level 1 labels appear above level 2
 #'   )
-#'   milestones$date <- list("01/15/2025", "01/20/2025", "06/30/2025")}
+#'   milestones$date <- list("2025-01-15", "2025-01-20", "2025-06-30")}
 #'   Default NULL (no milestone markers).
 #' @param color_config List or NULL. Configuration for chart colors. Structure depends on mode:
 #'   \itemize{
@@ -156,15 +156,18 @@ NULL
 #'   If NULL, uses defaults shown above. Default NULL.
 #' @param tooltip_config List or NULL. Configuration for custom tooltip fields. Structure:
 #'   \itemize{
-#'     \item wbs: Character vector of column names from wbs_structure to display in WBS tooltips
-#'     \item activity: Character vector of column names from activities to display in activity tooltips
-#'     \item milestone: Character vector of column names from milestone_lines to display in milestone tooltips
+#'     \item wbs: Character vector of column names from wbs_structure to display in WBS tooltips.
+#'       Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
+#'     \item activity: Character vector of column names from activities to display in activity tooltips.
+#'       Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
+#'     \item milestone: Character vector of column names from milestone_lines to display in milestone tooltips.
+#'       Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
 #'   }
-#'   Fields that don't exist in the data or have NA/empty values will be automatically hidden.
-#'   Example: \preformatted{list(
-#'     wbs = c("Owner", "Budget"),
-#'     activity = c("Status", "Agency", "Priority", "Notes"),
-#'     milestone = c("Description", "Owner", "Priority")
+#'   Fields that don't exist in the data or have NA/empty values are automatically hidden.
+#'   Named and unnamed elements can be mixed freely. Example: \preformatted{list(
+#'     wbs      = c(Owner = "Project Owner", Budget = "Total Budget ($)"),
+#'     activity = c(activity_details = "Activity Details", "Status"),
+#'     milestone = c(Description = "Milestone Description")
 #'   )}
 #'   If NULL, only default fields (Type, Start, End, Duration) are shown. Default NULL.
 #'
@@ -361,12 +364,32 @@ Ganttify <- function(
     return(label)
   }
 
+  # Helper function to parse dates with configurable format (MM/DD/YYYY by default)
+  parse_date_flex <- function(x, field_name, date_format = "%m/%d/%Y") {
+    if (inherits(x, "Date")) return(x)                      # pass-through
+
+    parsed <- as.Date(x, format = date_format)
+
+    bad <- !is.na(x) & is.na(parsed)
+    if (any(bad)) {
+      stop(sprintf(
+        "Date parsing error in '%s'. Please use %s format or Date class.",
+        field_name,
+        date_format
+      ))
+    }
+    return(parsed)
+  }
+
   # Helper function to generate intermediate points for hover coverage
   # Adapts point density based on activity duration
   generate_hover_points <- function(start_date, end_date) {
     duration <- as.numeric(end_date - start_date)
 
-    if (duration == 0) {
+    if (duration < 0) {
+      # Reversed dates (end before start) — return endpoints only, no seq
+      return(c(start_date, end_date))
+    } else if (duration == 0) {
       # Same day: just 2 points (start and end)
       return(c(start_date, start_date))
     } else if (duration <= 7) {
@@ -389,6 +412,13 @@ Ganttify <- function(
       if (tail(points, 1) != end_date) points <- c(points, end_date)
       return(points)
     }
+  }
+
+  # Helper function to generate intermediate y-points for vertical line hover coverage
+  # Step of 1.0 from y_start (= 0.5) places points at 0.5, 1.5, 2.5, ...
+  # This keeps milestone hover points between activity row centers (1, 2, 3, ...)
+  generate_hover_points_y <- function(y_start, y_end) {
+    seq(y_start, y_end, by = 1.0)
   }
 
   # Helper function to wrap text for hover popups
@@ -449,17 +479,13 @@ Ganttify <- function(
   has_actual_dates <- all(c("Start_Date_Actual", "End_Date_Actual") %in% colnames(activities))
 
   # Parse planned dates
-  activities$Start_Date <- as.Date(activities$Start_Date, format = "%m/%d/%Y")
-  activities$End_Date <- as.Date(activities$End_Date, format = "%m/%d/%Y")
-
-  if (any(is.na(activities$Start_Date)) || any(is.na(activities$End_Date))) {
-    stop("Date parsing error. Please ensure planned dates are in MM/DD/YYYY format")
-  }
+  activities$Start_Date <- parse_date_flex(activities$Start_Date, "Start_Date")
+  activities$End_Date   <- parse_date_flex(activities$End_Date,   "End_Date")
 
   # Parse actual dates if present
   if (has_actual_dates) {
-    activities$Start_Date_Actual <- as.Date(activities$Start_Date_Actual, format = "%m/%d/%Y")
-    activities$End_Date_Actual <- as.Date(activities$End_Date_Actual, format = "%m/%d/%Y")
+    activities$Start_Date_Actual <- parse_date_flex(activities$Start_Date_Actual, "Start_Date_Actual")
+    activities$End_Date_Actual   <- parse_date_flex(activities$End_Date_Actual,   "End_Date_Actual")
 
     # Handle missing End_Date_Actual: use today if after Start_Date_Actual
     today_date <- Sys.Date()
@@ -516,21 +542,12 @@ Ganttify <- function(
       if (length(date_val) == 1) {
         # Single date - vertical line
         milestone_data$milestone_type[i] <- "line"
-        if (is.character(date_val)) {
-          milestone_data$date[i] <- as.Date(date_val, format = "%m/%d/%Y")
-        } else {
-          milestone_data$date[i] <- as.Date(date_val)
-        }
+        milestone_data$date[i] <- parse_date_flex(date_val, "milestone date")
       } else if (length(date_val) == 2) {
         # Two dates - shaded area
         milestone_data$milestone_type[i] <- "area"
-        if (is.character(date_val)) {
-          milestone_data$start_date[i] <- as.Date(date_val[1], format = "%m/%d/%Y")
-          milestone_data$end_date[i] <- as.Date(date_val[2], format = "%m/%d/%Y")
-        } else {
-          milestone_data$start_date[i] <- as.Date(date_val[1])
-          milestone_data$end_date[i] <- as.Date(date_val[2])
-        }
+        milestone_data$start_date[i] <- parse_date_flex(date_val[1], "milestone start date")
+        milestone_data$end_date[i] <- parse_date_flex(date_val[2], "milestone end date")
       } else {
         stop(paste0("Invalid date format for milestone '", milestone_lines$label[i],
                     "'. Date must be a single value or a vector of 2 values."))
@@ -542,11 +559,11 @@ Ganttify <- function(
     area_rows <- milestone_data$milestone_type == "area"
 
     if (any(line_rows) && any(is.na(milestone_data$date[line_rows]))) {
-      stop("Invalid dates in milestone_lines. Please use MM/DD/YYYY format or Date objects")
+      stop("Invalid dates in milestone_lines. Please use YYYY-MM-DD or MM/DD/YYYY formats or Date class")
     }
     if (any(area_rows) && (any(is.na(milestone_data$start_date[area_rows])) ||
                            any(is.na(milestone_data$end_date[area_rows])))) {
-      stop("Invalid date range in milestone_lines. Please use MM/DD/YYYY format or Date objects")
+      stop("Invalid date range in milestone_lines. Please use YYYY-MM-DD or MM/DD/YYYY formats or Date class")
     }
 
     # Add default values for optional columns
@@ -837,22 +854,25 @@ Ganttify <- function(
   }
 
   # Extract custom tooltip fields for WBS
+  # Note: Do not use as.character() as it strips names attribute from named vectors
   tooltip_wbs_fields <- if (!is.null(tooltip_config$wbs)) {
-    as.character(tooltip_config$wbs)
+    tooltip_config$wbs
   } else {
     character(0)
   }
 
   # Extract custom tooltip fields for activities
+  # Note: Do not use as.character() as it strips names attribute from named vectors
   tooltip_activity_fields <- if (!is.null(tooltip_config$activity)) {
-    as.character(tooltip_config$activity)
+    tooltip_config$activity
   } else {
     character(0)
   }
 
   # Extract custom tooltip fields for milestones
+  # Note: Do not use as.character() as it strips names attribute from named vectors
   tooltip_milestone_fields <- if (!is.null(tooltip_config$milestone)) {
-    as.character(tooltip_config$milestone)
+    tooltip_config$milestone
   } else {
     character(0)
   }
@@ -864,14 +884,27 @@ Ganttify <- function(
 
     tooltip_parts <- character(0)
 
-    for (field in fields) {
-      # Check if field exists in data source
-      if (!field %in% colnames(data_source)) {
+    # Preserve names for custom display labels (named vector: c(col_name = "Display Label"))
+    field_names <- names(fields)
+
+    for (j in seq_along(fields)) {
+      # Column name for data access: use the name if provided, else the value (legacy)
+      col_name <- if (!is.null(field_names) && nzchar(trimws(field_names[j]))) {
+        field_names[j]
+      } else {
+        unname(fields[j])
+      }
+
+      # Display label for tooltip: always the value
+      display_label <- unname(fields[j])
+
+      # Check if column exists in data source
+      if (!col_name %in% colnames(data_source)) {
         next
       }
 
       # Get the value
-      value <- data_row[[field]]
+      value <- data_row[[col_name]]
 
       # Skip if value is NA, NULL, or empty string
       if (is.null(value) || length(value) == 0) next
@@ -888,7 +921,7 @@ Ganttify <- function(
       # Wrap text if needed
       wrapped_value <- wrap_text_for_hover(value, max_chars)
 
-      tooltip_parts <- c(tooltip_parts, paste0(field, ": ", wrapped_value))
+      tooltip_parts <- c(tooltip_parts, paste0(display_label, ": ", wrapped_value))
     }
 
     if (length(tooltip_parts) == 0) return("")
@@ -1515,7 +1548,7 @@ Ganttify <- function(
 
         # Only show the line if it falls within the plot range
         if (milestone_date >= plot_min_date && milestone_date <= plot_max_date) {
-          # Add the vertical line
+          # Add the VISUAL vertical line (no hover)
           fig <- fig %>% add_trace(
             type = "scatter",
             mode = "lines",
@@ -1527,6 +1560,18 @@ Ganttify <- function(
               dash = milestone_data$dash[i]
             ),
             name = milestone_data$label[i],
+            showlegend = FALSE,
+            hoverinfo = "skip"
+          )
+
+          # Add HOVER markers — invisible trace with points along the full height
+          hover_y_ms <- generate_hover_points_y(0.5, total_rows + 0.5)
+          fig <- fig %>% add_trace(
+            type = "scatter",
+            mode = "markers",
+            x = rep(milestone_date, length(hover_y_ms)),
+            y = hover_y_ms,
+            marker = list(color = "rgba(0,0,0,0)", size = 10),
             showlegend = FALSE,
             hoverinfo = "text",
             hovertext = paste0(
@@ -1607,6 +1652,7 @@ Ganttify <- function(
             # Too narrow - draw as a vertical line at the midpoint
             mid_date <- start_date + (end_date - start_date) / 2
 
+            # Add the VISUAL vertical line (no hover)
             fig <- fig %>% add_trace(
               type = "scatter",
               mode = "lines",
@@ -1618,6 +1664,18 @@ Ganttify <- function(
                 dash = milestone_data$dash[i]
               ),
               name = milestone_data$label[i],
+              showlegend = FALSE,
+              hoverinfo = "skip"
+            )
+
+            # Add HOVER markers — invisible trace with points along the full height
+            hover_y_ms <- generate_hover_points_y(0.5, total_rows + 0.5)
+            fig <- fig %>% add_trace(
+              type = "scatter",
+              mode = "markers",
+              x = rep(mid_date, length(hover_y_ms)),
+              y = hover_y_ms,
+              marker = list(color = "rgba(0,0,0,0)", size = 10),
               showlegend = FALSE,
               hoverinfo = "text",
               hovertext = paste0(
@@ -1845,6 +1903,7 @@ Ganttify <- function(
     annotations = text_annotations,
     shapes = if (length(milestone_shapes) > 0) milestone_shapes else NULL,
     hovermode = "closest",
+    hoverdistance = 10,  # Reduce from default 20px to make milestone hover trigger only very close to the line
     plot_bgcolor = "white",  # Changed to white for better contrast with alternating backgrounds
     paper_bgcolor = "white",
     margin = list(l = effective_label_width, r = 50, t = 80, b = 80),

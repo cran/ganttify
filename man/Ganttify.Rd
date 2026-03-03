@@ -27,10 +27,10 @@ and Parent (character). Parent should be "None" or "" for root level items.}
   \item WBS_ID (character): Associated WBS item identifier
   \item Activity_ID (character): Unique activity identifier
   \item Activity_Name (character): Activity name
-  \item Start_Date (character): Planned start date in MM/DD/YYYY format
-  \item End_Date (character): Planned end date in MM/DD/YYYY format
-  \item Start_Date_Actual (character, optional): Actual start date in MM/DD/YYYY format
-  \item End_Date_Actual (character, optional): Actual end date in MM/DD/YYYY format.
+  \item Start_Date (character or Date): Planned start date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+  \item End_Date (character or Date): Planned end date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+  \item Start_Date_Actual (character or Date, optional): Actual start date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class
+  \item End_Date_Actual (character or Date, optional): Actual end date in MM/DD/YYYY format (e.g. "09/15/2024") or Date class.
     If Start_Date_Actual is provided but End_Date_Actual is missing, the actual bar
     will show from Start_Date_Actual to today (if today > Start_Date_Actual).
   \item Additional columns (optional): Any extra columns (e.g., Status, Agency, Priority) are preserved
@@ -51,7 +51,7 @@ If provided, must be a data frame with the following columns:
 \itemize{
   \item date (required): Either a single date (for vertical line) or a vector of 2 dates
     (for shaded area). Use a list column to mix both types. Dates can be character
-    in MM/DD/YYYY format or Date objects.
+    in MM/DD/YYYY format (e.g. "09/15/2024") or Date objects.
   \item label (required): Text label to display on the milestone
   \item color (optional): Color for line or area (e.g., "red", "#FF0000"). Defaults to color palette.
   \item dash (optional): Line style for single-date milestones - "solid", "dash", "dot", or "dashdot". Default "dash".
@@ -80,7 +80,7 @@ milestones <- data.frame(
   color = c("blue", "green", "red"),
   label_level = c(1, 2, 1)  # Level 1 labels appear above level 2
 )
-milestones$date <- list("01/15/2025", "01/20/2025", "06/30/2025")}
+milestones$date <- list("2025-01-15", "2025-01-20", "2025-06-30")}
 Default NULL (no milestone markers).}
 
 \item{color_config}{List or NULL. Configuration for chart colors. Structure depends on mode:
@@ -168,15 +168,18 @@ If NULL, uses defaults shown above. Default NULL.}
 
 \item{tooltip_config}{List or NULL. Configuration for custom tooltip fields. Structure:
 \itemize{
-  \item wbs: Character vector of column names from wbs_structure to display in WBS tooltips
-  \item activity: Character vector of column names from activities to display in activity tooltips
-  \item milestone: Character vector of column names from milestone_lines to display in milestone tooltips
+  \item wbs: Character vector of column names from wbs_structure to display in WBS tooltips.
+    Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
+  \item activity: Character vector of column names from activities to display in activity tooltips.
+    Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
+  \item milestone: Character vector of column names from milestone_lines to display in milestone tooltips.
+    Use a named vector to set a custom display label: \code{c(col_name = "Display Label")}.
 }
-Fields that don't exist in the data or have NA/empty values will be automatically hidden.
-Example: \preformatted{list(
-  wbs = c("Owner", "Budget"),
-  activity = c("Status", "Agency", "Priority", "Notes"),
-  milestone = c("Description", "Owner", "Priority")
+Fields that don't exist in the data or have NA/empty values are automatically hidden.
+Named and unnamed elements can be mixed freely. Example: \preformatted{list(
+  wbs      = c(Owner = "Project Owner", Budget = "Total Budget ($)"),
+  activity = c(activity_details = "Activity Details", "Status"),
+  milestone = c(Description = "Milestone Description")
 )}
 If NULL, only default fields (Type, Start, End, Duration) are shown. Default NULL.}
 }
