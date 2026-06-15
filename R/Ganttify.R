@@ -142,6 +142,10 @@ NULL
 #'     \item show_yaxis_labels: Logical, whether to show y-axis labels (default TRUE).
 #'       When FALSE, activity labels are hidden. If display_config$wbs$show_labels is TRUE,
 #'       WBS labels will still be shown; otherwise all y-axis labels are hidden.
+#'     \item xaxis_position: Character, position of the time (x) axis.
+#'       One of \code{"bottom"} (default), \code{"top"}, or \code{"both"}.
+#'       Use \code{"top"} to keep the axis visible when scrolling down a long chart.
+#'       Use \code{"both"} to show axis ticks and labels on both edges simultaneously.
 #'   }
 #'   Example: \preformatted{list(
 #'     buffer_days = 30,
@@ -151,7 +155,8 @@ NULL
 #'     yaxis_label_width = 300,
 #'     yaxis_label_max_chars = NULL,
 #'     hover_popup_max_chars = 50,
-#'     show_yaxis_labels = TRUE
+#'     show_yaxis_labels = TRUE,
+#'     xaxis_position = "bottom"
 #'   )}
 #'   If NULL, uses defaults shown above. Default NULL.
 #' @param tooltip_config List or NULL. Configuration for custom tooltip fields. Structure:
@@ -169,7 +174,7 @@ NULL
 #'     activity = c(activity_details = "Activity Details", "Status"),
 #'     milestone = c(Description = "Milestone Description")
 #'   )}
-#'   If NULL, only default fields (Type, Start, End, Duration) are shown. Default NULL.
+#'   If NULL, only default fields (Start, End, Duration) are shown. Default NULL.
 #'
 #' @return A plotly object containing the interactive Gantt chart. Can be displayed directly
 #'   or saved using htmlwidgets::saveWidget().
@@ -270,7 +275,7 @@ NULL
 #' chart
 #'
 #' # Custom tooltip fields (add extra columns to show in hover popups)
-#' # First add custom columns to your data
+#' # Add custom columns to activities, WBS, and milestone data
 #' activities_extended <- test_project$activities
 #' activities_extended$Status <- sample(c("On Track", "Delayed", "Complete"),
 #'                                       nrow(activities_extended), replace = TRUE)
@@ -279,12 +284,22 @@ NULL
 #' wbs_extended <- test_project$wbs_structure
 #' wbs_extended$Owner <- "Project Manager"
 #'
+#' milestones <- data.frame(
+#'   label = c("Kickoff", "Deadline"),
+#'   color = c("green", "red"),
+#'   Description = c("Project start", "Final delivery"),
+#'   stringsAsFactors = FALSE
+#' )
+#' milestones$date <- list("01/15/2025", "12/31/2025")
+#'
 #' chart <- Ganttify(
 #'   wbs_structure = wbs_extended,
 #'   activities = activities_extended,
+#'   milestone_lines = milestones,
 #'   tooltip_config = list(
 #'     wbs = c("Owner"),
-#'     activity = c("Status", "Agency")
+#'     activity = c("Status", "Agency"),
+#'     milestone = c(Description = "Notes")
 #'   )
 #' )
 #' chart
@@ -839,6 +854,7 @@ Ganttify <- function(
   yaxis_label_max_chars <- layout_config$yaxis_label_max_chars  # Can be NULL
   hover_popup_max_chars <- layout_config$hover_popup_max_chars %||% 50
   show_yaxis_labels <- layout_config$show_yaxis_labels %||% TRUE
+  xaxis_position <- layout_config$xaxis_position %||% "bottom"
 
   # ============================================
   # 1H. PARSE AND VALIDATE TOOLTIP CONFIG
@@ -921,7 +937,7 @@ Ganttify <- function(
       # Wrap text if needed
       wrapped_value <- wrap_text_for_hover(value, max_chars)
 
-      tooltip_parts <- c(tooltip_parts, paste0(display_label, ": ", wrapped_value))
+      tooltip_parts <- c(tooltip_parts, paste0("<b>", display_label, ":</b> ", wrapped_value))
     }
 
     if (length(tooltip_parts) == 0) return("")
@@ -1277,10 +1293,9 @@ Ganttify <- function(
 
         hover_content <- paste0(
           "<b>", wrap_text_for_hover(gsub("\u00A0", "", wbs_data$y_label_full[i]), hover_popup_max_chars), "</b><br>",
-          "Type: WBS<br>",
-          "Start: ", format(wbs_data$start[i], "%Y-%m-%d"), "<br>",
-          "End: ", format(wbs_data$end[i], "%Y-%m-%d"), "<br>",
-          "Duration: ", as.numeric(wbs_data$end[i] - wbs_data$start[i]) + 1, " days",
+          "<b>Start:</b> ", format(wbs_data$start[i], "%Y-%m-%d"), "<br>",
+          "<b>End:</b> ", format(wbs_data$end[i], "%Y-%m-%d"), "<br>",
+          "<b>Duration:</b> ", as.numeric(wbs_data$end[i] - wbs_data$start[i]) + 1, " days",
           custom_tooltip_wbs,
           "<extra></extra>"
         )
@@ -1387,16 +1402,15 @@ Ganttify <- function(
 
           hover_content_planned <- paste0(
             "<b>", wrap_text_for_hover(gsub("\u00A0", "", activity_data$y_label_full[i]), hover_popup_max_chars), "</b><br>",
-            "Type: Activity<br><br>",
             "<b>Planned:</b><br>",
-            "Start: ", format(activity_data$start[i], "%Y-%m-%d"), "<br>",
-            "End: ", format(activity_data$end[i], "%Y-%m-%d"), "<br>",
-            "Duration: ", planned_duration, " days<br><br>",
+            "<b>Start:</b> ", format(activity_data$start[i], "%Y-%m-%d"), "<br>",
+            "<b>End:</b> ", format(activity_data$end[i], "%Y-%m-%d"), "<br>",
+            "<b>Duration:</b> ", planned_duration, " days<br><br>",
             "<b>Actual:</b><br>",
-            "Start: ", format(activity_data$start_actual[i], "%Y-%m-%d"), "<br>",
-            "End: ", format(activity_data$end_actual[i], "%Y-%m-%d"), "<br>",
-            "Duration: ", actual_duration, " days<br>",
-            "Variance: ", ifelse(variance_days > 0, paste0("+", variance_days), variance_days), " days",
+            "<b>Start:</b> ", format(activity_data$start_actual[i], "%Y-%m-%d"), "<br>",
+            "<b>End:</b> ", format(activity_data$end_actual[i], "%Y-%m-%d"), "<br>",
+            "<b>Duration:</b> ", actual_duration, " days<br>",
+            "<b>Variance:</b> ", ifelse(variance_days > 0, paste0("+", variance_days), variance_days), " days<br>",
             custom_tooltip_activity,
             "<extra></extra>"
           )
@@ -1415,7 +1429,8 @@ Ganttify <- function(
             customdata = list(list(
               type = "activity_planned",
               original_start = as.character(activity_data$start[i]),
-              original_end = as.character(activity_data$end[i])
+              original_end = as.character(activity_data$end[i]),
+              activity_id = activity_data$id[i]
             ))
           )
 
@@ -1429,11 +1444,12 @@ Ganttify <- function(
             opacity = activity_opacity * 0.4,  # Lighter background
             name = "Actual",
             showlegend = FALSE,
-            hoverinfo = "skip",
+            hovertemplate = hover_content_planned,
             customdata = list(list(
               type = "activity_actual",
               original_start = as.character(activity_data$start_actual[i]),
-              original_end = as.character(activity_data$end_actual[i])
+              original_end = as.character(activity_data$end_actual[i]),
+              activity_id = activity_data$id[i]
             ))
           )
 
@@ -1472,10 +1488,9 @@ Ganttify <- function(
 
           hover_content <- paste0(
             "<b>", wrap_text_for_hover(gsub("\u00A0", "", activity_data$y_label_full[i]), hover_popup_max_chars), "</b><br>",
-            "Type: Activity<br>",
-            "Start: ", format(activity_data$start[i], "%Y-%m-%d"), "<br>",
-            "End: ", format(activity_data$end[i], "%Y-%m-%d"), "<br>",
-            "Duration: ", as.numeric(activity_data$end[i] - activity_data$start[i]) + 1, " days",
+            "<b>Start:</b> ", format(activity_data$start[i], "%Y-%m-%d"), "<br>",
+            "<b>End:</b> ", format(activity_data$end[i], "%Y-%m-%d"), "<br>",
+            "<b>Duration:</b> ", as.numeric(activity_data$end[i] - activity_data$start[i]) + 1, " days",
             custom_tooltip_activity,
             "<extra></extra>"
           )
@@ -1494,7 +1509,8 @@ Ganttify <- function(
             customdata = list(list(
               type = "activity",
               original_start = as.character(activity_data$start[i]),
-              original_end = as.character(activity_data$end[i])
+              original_end = as.character(activity_data$end[i]),
+              activity_id = activity_data$id[i]
             ))
           )
         }
@@ -1576,8 +1592,7 @@ Ganttify <- function(
             hoverinfo = "text",
             hovertext = paste0(
               "<b>", wrap_text_for_hover(milestone_data$label[i], hover_popup_max_chars), "</b><br>",
-              "Type: Milestone<br>",
-              "Date: ", format(milestone_date, "%Y-%m-%d"),
+              "<b>Date:</b> ", format(milestone_date, "%Y-%m-%d"),
               custom_tooltip_milestone
             )
           )
@@ -1680,10 +1695,9 @@ Ganttify <- function(
               hoverinfo = "text",
               hovertext = paste0(
                 "<b>", wrap_text_for_hover(milestone_data$label[i], hover_popup_max_chars), "</b><br>",
-                "Type: Milestone<br>",
-                "Start: ", format(start_date, "%Y-%m-%d"), "<br>",
-                "End: ", format(end_date, "%Y-%m-%d"), "<br>",
-                "Duration: ", milestone_duration + 1, " days",
+                "<b>Start:</b> ", format(start_date, "%Y-%m-%d"), "<br>",
+                "<b>End:</b> ", format(end_date, "%Y-%m-%d"), "<br>",
+                "<b>Duration:</b> ", milestone_duration + 1, " days",
                 custom_tooltip_milestone
               )
             )
@@ -1786,10 +1800,9 @@ Ganttify <- function(
               hoverinfo = "text",
               hovertext = paste0(
                 "<b>", wrap_text_for_hover(milestone_data$label[i], hover_popup_max_chars), "</b><br>",
-                "Type: Milestone<br>",
-                "Start: ", format(start_date, "%Y-%m-%d"), "<br>",
-                "End: ", format(end_date, "%Y-%m-%d"), "<br>",
-                "Duration: ", as.numeric(end_date - start_date) + 1, " days",
+                "<b>Start:</b> ", format(start_date, "%Y-%m-%d"), "<br>",
+                "<b>End:</b> ", format(end_date, "%Y-%m-%d"), "<br>",
+                "<b>Duration:</b> ", as.numeric(end_date - start_date) + 1, " days",
                 custom_tooltip_milestone
               )
             )
@@ -1873,6 +1886,11 @@ Ganttify <- function(
     effective_label_width <- 50
   }
 
+  # Compute x-axis side and margin from xaxis_position
+  xaxis_side    <- if (!is.null(xaxis_position) && xaxis_position == "top") "top" else "bottom"
+  top_margin    <- if (!is.null(xaxis_position) && xaxis_position %in% c("top", "both")) 100 else 80
+  bottom_margin <- if (!is.null(xaxis_position) && xaxis_position == "top") 40 else 80
+
   fig <- fig %>% layout(
     title = list(
       text = paste0(chart_title),
@@ -1884,7 +1902,8 @@ Ganttify <- function(
       tickformat = "%Y-%m-%d",
       showgrid = FALSE,  # Disabled vertical grid
       range = c(plot_min_date, plot_max_date),
-      fixedrange = FALSE
+      fixedrange = FALSE,
+      side = xaxis_side
     ),
     yaxis = list(
       title = "",
@@ -1906,10 +1925,37 @@ Ganttify <- function(
     hoverdistance = 10,  # Reduce from default 20px to make milestone hover trigger only very close to the line
     plot_bgcolor = "white",  # Changed to white for better contrast with alternating backgrounds
     paper_bgcolor = "white",
-    margin = list(l = effective_label_width, r = 50, t = 80, b = 80),
+    margin = list(l = effective_label_width, r = 50, t = top_margin, b = bottom_margin),
     dragmode = "pan"
   )
-  
+
+  # Add a mirrored top axis when xaxis_position = "both"
+  if (!is.null(xaxis_position) && xaxis_position == "both") {
+    # Dummy invisible trace: forces xaxis2 to render even with no real data on it
+    fig <- fig %>% add_trace(
+      type        = "scatter",
+      mode        = "markers",
+      x           = c(plot_min_date),
+      y           = c(0),
+      xaxis       = "x2",
+      yaxis       = "y",
+      marker      = list(size = 0.001, opacity = 0, color = "transparent"),
+      showlegend  = FALSE,
+      hoverinfo   = "none",
+      name        = ""
+    ) %>% layout(
+      xaxis2 = list(
+        type        = "date",
+        tickformat  = "%Y-%m-%d",
+        showgrid    = FALSE,
+        overlaying  = "x",
+        side        = "top",
+        matches     = "x",
+        fixedrange  = FALSE
+      )
+    )
+  }
+
   # ============================================
   # 12. ADD LEFT-ALIGN CSS AND SCROLL SUPPORT
   # ============================================
@@ -2151,7 +2197,17 @@ Ganttify <- function(
           updateObj['xaxis.tickvals'] = tickVals;
           updateObj['xaxis.ticktext'] = tickText;
         }
-        
+
+        // Mirror tick format updates to top axis when xaxis_position = 'both'
+        if (el.layout.xaxis2) {
+          updateObj['xaxis2.tickformat'] = newFormat;
+          updateObj['xaxis2.tickmode'] = tickMode;
+          if (tickMode === 'array' && tickVals && tickVals.length > 0) {
+            updateObj['xaxis2.tickvals'] = tickVals;
+            updateObj['xaxis2.ticktext'] = tickText;
+          }
+        }
+
         // Only update if something changed
         var needsUpdate = el.layout.xaxis.tickformat !== newFormat ||
                          el.layout.xaxis.tickmode !== tickMode;
